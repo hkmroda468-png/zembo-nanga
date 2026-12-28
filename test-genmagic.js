@@ -1,0 +1,24 @@
+const test=require('node:test'),assert=require('node:assert'),os=require('node:os'),fs=require('node:fs'),{createApp}=require('./server');
+test('musique, image, crédits, historique (faux GenMagic)',async t=>{
+ let fail=false;const seen=[];
+ const fake=async(u,o)=>{seen.push([u,JSON.parse(o.body),o.headers.Authorization]);if(fail)return new Response(JSON.stringify({error:{code:'provider_error'}}),{status:502});
+  if(u.endsWith('/audio/music'))return new Response(Buffer.alloc(500,1),{headers:{'content-type':'audio/mpeg','x-cost-cents':'15'}});
+  return Response.json({data:[{b64_json:Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47]),Buffer.alloc(200)]).toString('base64')}]})};
+ const dir=fs.mkdtempSync(os.tmpdir()+'/z'),app=createApp({db:':memory:',adminToken:'adm',secure:false,genmagicKey:'CLE-SECRETE',genmagicFetch:fake,mediaDir:dir});
+ await new Promise(r=>app.server.listen(0,r));t.after(()=>app.server.close());
+ const base='http://127.0.0.1:'+app.server.address().port;
+ const call=async(p,body,h={})=>{const r=await fetch(base+p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...h},body:body&&JSON.stringify(body)});return r};
+ const reg=async e=>({cookie:(await call('/api/register',{email:e,password:'motdepasse123'})).headers.get('set-cookie').split(';')[0]});
+ const a=await reg('a@b.cd'),b=await reg('c@d.ef'),song={description:'rumba douce',lyrics:'mes paroles'};
+ assert.equal((await call('/api/generate/music',song)).status,401);
+ assert.equal((await call('/api/generate/music',song,a)).status,402);assert.equal(seen.length,0,'aucun appel sans crédit');
+ await call('/api/admin/credit',{email:'a@b.cd',credits:5},{authorization:'Bearer adm'});
+ const m=await (await call('/api/generate/music',song,a)).json();assert.equal(seen[0][1].model,'google/lyria-4');assert.match(seen[0][1].prompt,/mes paroles/);
+ const f=await call('/api/media/'+m.id,null,a);assert.equal(f.headers.get('content-type'),'audio/mpeg');
+ assert.equal((await call('/api/media/'+m.id,null,b)).status,404,'fichier privé');
+ assert.equal((await call('/api/generate/image',{description:'un tambour'},a)).status,200);assert.equal(seen[1][1].model,'google/gemini-nano-banana-2.1');
+ fail=true;assert.equal((await call('/api/generate/music',song,a)).status,502);
+ assert.equal((await (await call('/api/me',null,a)).json()).credits,2,'échec remboursé');
+ const h=await (await call('/api/history',null,a)).text();assert.equal(JSON.parse(h).length,3);assert.ok(!h.includes('CLE-SECRETE'));
+ assert.ok(!(await (await call('/studio')).text()).includes('CLE-SECRETE'));
+});
