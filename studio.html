@@ -1,0 +1,19 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio ZEMBO NA NGA</title>
+<style>body{margin:0 auto;max-width:640px;padding:16px;background:#0a0f2c;color:#eef0ff;font:16px/1.5 system-ui}input,textarea,button{box-sizing:border-box;width:100%;font:inherit;color:#fff;background:#141b45;border:1px solid #2b3474;border-radius:10px;padding:11px;margin:5px 0}button{background:linear-gradient(135deg,#4f46e5,#9333ea)}button:disabled{opacity:.5}audio,img{width:100%}article{border-top:1px solid #2b3474;padding:12px 0}a{color:#7dd3fc}</style>
+<a href="/">Retour au site</a><h1>Studio IA</h1><p id="msg" role="status"></p>
+<section id="auth"><input id="email" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Mot de passe (10 caractères minimum)"><button data-a="login">Se connecter</button><button data-a="register">Créer un compte</button></section>
+<section id="app" hidden><p id="bal"></p>
+<h2>Chanson (2 crédits)</h2><input id="md" maxlength="500" placeholder="Style, ambiance, voix (ex. rumba douce, voix de femme)"><textarea id="ly" rows="8" maxlength="5000" placeholder="Vos paroles"></textarea><button data-g="music">Générer la chanson</button>
+<h2>Image</h2><input id="id" maxlength="500" placeholder="Décrivez l’image"><button data-g="image">Générer l’image</button>
+<h2>Historique</h2><div id="hist"></div></section>
+<script>
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
+async function api(u,b){const r=await fetch(u,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Erreur, réessayez.');return j}
+async function load(){let me;try{me=await api('/api/me')}catch{return}$('#auth').hidden=true;$('#app').hidden=false;$('#bal').textContent=me.email+' : '+me.credits+' crédit(s)';
+const h=await api('/api/history');$('#hist').replaceChildren(...h.map(g=>{const a=document.createElement('article'),p=document.createElement('p');p.textContent=(g.type==='music'?'Chanson':'Image')+' · '+({DONE:'prête',FAILED:'échec, non débitée',PENDING:'en cours'}[g.status])+' · '+g.prompt.slice(0,90);a.append(p);
+if(g.status==='DONE'){const u='/api/media/'+g.id,m=document.createElement(g.type==='music'?'audio':'img'),l=document.createElement('a');m.src=u;m.controls=true;m.alt=g.prompt;l.href=u;l.download='';l.textContent='Télécharger';a.append(m,l)}return a}))}
+document.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;b.disabled=true;say(g?'Génération en cours, gardez la page ouverte…':'');
+try{if(b.dataset.a)await api('/api/'+b.dataset.a,{email:$('#email').value,password:$('#pw').value});else await api('/api/generate/'+g,g==='music'?{description:$('#md').value,lyrics:$('#ly').value}:{description:$('#id').value});if(g)say('Terminé.')}catch(x){say(x.message)}
+b.disabled=false;load()};
+load();
+</script></html>
